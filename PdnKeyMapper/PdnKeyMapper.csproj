@@ -1,47 +1,50 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net9.0-windows</TargetFramework>
+        <PaintDotNetDir Condition="'$(PaintDotNetDir)' == ''">$(USERPROFILE)\scoop\apps\paint.net\current</PaintDotNetDir>
+        <TargetFramework>net11.0-windows</TargetFramework>
+        <UseWindowsForms>true</UseWindowsForms>
+        <UseWPF>true</UseWPF>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <OutputPath>C:\Users\cnewman\scoop\apps\paint.net\current\Effects</OutputPath>
+        <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+        <OutputPath>$(PaintDotNetDir)\Effects\</OutputPath>
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
         <Version>1.1.0</Version>
     </PropertyGroup>
 
     <ItemGroup>
         <Reference Include="PaintDotNet.Base">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\PaintDotNet.Base.dll</HintPath>
+            <HintPath>$(PaintDotNetDir)\PaintDotNet.Base.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="PaintDotNet.Core">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\PaintDotNet.Core.dll</HintPath>
+            <HintPath>$(PaintDotNetDir)\PaintDotNet.Core.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="PaintDotNet.ObjectModel">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\PaintDotNet.ObjectModel.dll</HintPath>
+            <HintPath>$(PaintDotNetDir)\PaintDotNet.ObjectModel.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="PaintDotNet.ComponentModel">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\PaintDotNet.ComponentModel.dll</HintPath>
+            <HintPath>$(PaintDotNetDir)\PaintDotNet.ComponentModel.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="PaintDotNet.Primitives">
-          <HintPath>..\..\..\scoop\apps\paint.net\current\PaintDotNet.Primitives.dll</HintPath>
+            <HintPath>$(PaintDotNetDir)\PaintDotNet.Primitives.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="PaintDotNet.Windows">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\PaintDotNet.Windows.dll</HintPath>
+            <HintPath>$(PaintDotNetDir)\PaintDotNet.Windows.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="PaintDotNet.Windows.Core">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\PaintDotNet.Windows.Core.dll</HintPath>
+            <HintPath>$(PaintDotNetDir)\PaintDotNet.Windows.Core.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="PaintDotNet.Effects.Core">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\PaintDotNet.Effects.Core.dll</HintPath>
-        </Reference>
-        <Reference Include="System.Private.Windows.Core">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\System.Private.Windows.Core.dll</HintPath>
-        </Reference>
-        <Reference Include="System.Windows.Forms">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\System.Windows.Forms.dll</HintPath>
-        </Reference>
-        <Reference Include="System.Windows.Forms.Primitives">
-            <HintPath>C:\Users\cnewman\scoop\apps\paint.net\current\System.Windows.Forms.Primitives.dll</HintPath>
+            <HintPath>$(PaintDotNetDir)\PaintDotNet.Effects.Core.dll</HintPath>
+            <Private>false</Private>
         </Reference>
     </ItemGroup>
 
