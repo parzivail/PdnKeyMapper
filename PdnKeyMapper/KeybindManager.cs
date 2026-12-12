@@ -8,11 +8,14 @@ namespace PdnKeyMapper;
 
 public static class KeybindManager
 {
+	private static int _hookStarted;
+	private static Dictionary<string, string> _shortcuts = new();
+
 	public static void HookForm()
 	{
 		var mainFormField = PdnInternal.ProgramType.GetField("mainForm", BindingFlags.Instance | BindingFlags.NonPublic);
 
-		if (mainFormField == null)
+		if (mainFormField == null || Interlocked.Exchange(ref _hookStarted, 1) != 0)
 			return;
 
 		new Thread(async () =>
@@ -30,7 +33,7 @@ public static class KeybindManager
 	{
 		if (!File.Exists("keymap.json"))
 			return new Dictionary<string, string>();
-		return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText("keymap.json"));
+		return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText("keymap.json")) ?? new();
 	}
 
 	public static void WriteConfig(Dictionary<string, string> dict)
@@ -43,46 +46,55 @@ public static class KeybindManager
 
 	private static void Initialize()
 	{
-		var map = new Dictionary<string, ToolStripMenuItem>();
-		CollectItems(PdnInternal.MainMenu, map);
-
-		var dict = ReadConfig();
-		foreach (var (item, value) in dict)
+		_shortcuts = ReadConfig();
+		foreach (var menu in PdnInternal.MainMenu.Items.OfType<ToolStripMenuItem>())
 		{
-			if (!map.ContainsKey(item))
-				continue;
+			if (PdnInternal.IsEffectMenu(menu))
+			{
+				// Paint.NET rebuilds these menus after closing them. Restore shortcuts on the new items.
+				menu.DropDown.ItemAdded += (_, e) =>
+				{
+					if (e.Item is ToolStripMenuItem item)
+						ApplyShortcuts(item, menu.Name);
+				};
+				if (_shortcuts.Keys.Any(id => id.StartsWith(menu.Name + ".", StringComparison.Ordinal)))
+					PdnInternal.EnsureEffectMenuPopulated(menu);
+			}
 
-			if (!TryParseKeys(value, out var keys) || !ToolStripManager.IsValidShortcut(keys))
-				continue;
-
-			PdnInternal.PdnMenuItemShortcutKeysSet(map[item], keys);
+			ApplyShortcuts(menu, null);
 		}
 	}
 
-	private static void CollectItems(object control, Dictionary<string, ToolStripMenuItem> actions, string path = "")
+	internal static string GetItemId(ToolStripMenuItem item, string? parentId)
 	{
-		switch (control)
+		// Unnamed submenus still contribute an empty segment to existing shortcut IDs.
+		return parentId == null ? item.Name ?? "" : parentId + "." + item.Name;
+	}
+
+	private static void ApplyShortcuts(ToolStripMenuItem item, string? parentId)
+	{
+		var id = GetItemId(item, parentId);
+		if (!string.IsNullOrEmpty(item.Name) && _shortcuts.TryGetValue(id, out var value) &&
+		    TryParseKeys(value, out var keys) && (keys == Keys.None || ToolStripManager.IsValidShortcut(keys)) &&
+		    item.ShortcutKeys != keys)
 		{
-			case ToolStrip strip:
-			{
-				foreach (var item in strip.Items)
-					CollectItems(item, actions, path);
-				break;
-			}
-			case ToolStripMenuItem dropDownItem:
-			{
-				if (path.Length > 0)
-					path += ".";
-				path += dropDownItem.Name;
-				foreach (var item in dropDownItem.DropDownItems)
-					CollectItems(item, actions, path);
-
-				if (dropDownItem.Name.Length > 0)
-					actions[path] = dropDownItem;
-
-				break;
-			}
+			PdnInternal.PdnMenuItemShortcutKeysSet(item, keys);
 		}
+
+		foreach (var child in item.DropDownItems.OfType<ToolStripMenuItem>())
+			ApplyShortcuts(child, id);
+	}
+
+	internal static void SaveShortcut(string id, Keys keys)
+	{
+		var config = ReadConfig();
+		config[id] = StringifyKeys(keys);
+		WriteConfig(config);
+		_shortcuts = config;
+
+		// The item displayed in the dialog may have been replaced since the dialog opened.
+		foreach (var menu in PdnInternal.MainMenu.Items.OfType<ToolStripMenuItem>())
+			ApplyShortcuts(menu, null);
 	}
 
 	public static string StringifyKeys(Keys keys)

@@ -1,5 +1,5 @@
-﻿using System.Collections;
-using System.Drawing;
+﻿using System.Drawing;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using BrightIdeasSoftware;
 using PaintDotNet.Effects;
@@ -13,8 +13,7 @@ public class KeybindDialogue : EffectConfigForm2
 		public override object Clone() => (object) new ConfigToken();
 	}
 	
-	private Dictionary<string, string> _itemIdentifiers = new();
-	private TreeListView _keybindTree;
+	private readonly TreeListView _keybindTree;
 
 	public KeybindDialogue()
 	{
@@ -29,135 +28,86 @@ public class KeybindDialogue : EffectConfigForm2
 		};
 		Controls.Add(_keybindTree);
 
-		_keybindTree.CanExpandGetter += CanExpandGetter;
-		_keybindTree.ChildrenGetter += ChildrenGetter;
+		_keybindTree.CanExpandGetter = row => ((KeybindAction)row).Children.Count > 0;
+		_keybindTree.ChildrenGetter = row => ((KeybindAction)row).Children;
 		_keybindTree.FullRowSelect = true;
 		_keybindTree.CellEditActivation = ObjectListView.CellEditActivateMode.DoubleClick;
 		_keybindTree.CellEditStarting += KeybindTreeOnCellEditStarting;
-		_keybindTree.CellEditFinishing += KeybindTreeOnCellEditFinishing;
 
-		_keybindTree.AllColumns.Add(new OLVColumn("Name", "Name") { Width = 450, AspectGetter = ActionNameFormatter });
-		_keybindTree.AllColumns.Add(new OLVColumn("Shortcut", "Shortcut") { FillsFreeSpace = true, AspectGetter = ShortcutFormatter });
+		_keybindTree.AllColumns.Add(new OLVColumn("Name", nameof(KeybindAction.Name)) { Width = 450, IsEditable = false });
+		_keybindTree.AllColumns.Add(new OLVColumn("Shortcut", nameof(KeybindAction.Shortcut))
+		{
+			FillsFreeSpace = true,
+			AspectGetter = row => row is KeybindAction { Id: not null } action
+				? KeybindManager.StringifyKeys(action.Shortcut)
+				: "",
+			AspectPutter = SetShortcut
+		});
 		_keybindTree.RebuildColumns();
 
-		_keybindTree.SetObjects(PdnInternal.MainMenu.Items);
+		foreach (var menu in PdnInternal.MainMenu.Items.OfType<ToolStripMenuItem>().Where(PdnInternal.IsEffectMenu))
+			PdnInternal.EnsureEffectMenuPopulated(menu);
+
+		_keybindTree.SetObjects(GetRows(PdnInternal.MainMenu.Items));
 		_keybindTree.ExpandAll();
 		
 		ResumeLayout(true);
-
-		CollectIdentifiers(PdnInternal.MainMenu, _itemIdentifiers);
 	}
 
-	private void KeybindTreeOnCellEditFinishing(object sender, CellEditEventArgs e)
+	private static void SetShortcut(object row, object value)
 	{
-		if (e.Cancel)
-			return;
-
-		if (e.RowObject is not KeybindAction ka)
+		if (row is not KeybindAction { Id: { } id } action)
 			return;
 
 		var keys = Keys.None;
-
-		if (!string.IsNullOrWhiteSpace((string)e.NewValue) && !KeybindManager.TryParseKeys((string)e.NewValue, out keys))
+		if (value is string text && !string.IsNullOrWhiteSpace(text) && !KeybindManager.TryParseKeys(text, out keys))
 			return;
 
 		if (keys != Keys.None && !ToolStripManager.IsValidShortcut(keys))
 			return;
 
-		PdnInternal.PdnMenuItemShortcutKeysSet(ka.Item, keys);
-
-		var itemId = _itemIdentifiers[ka.Item.Name];
-		var config = KeybindManager.ReadConfig();
-		config[itemId] = KeybindManager.StringifyKeys(keys);
-		KeybindManager.WriteConfig(config);
-
-		_keybindTree.SetObjects(PdnInternal.MainMenu.Items);
+		KeybindManager.SaveShortcut(id, keys);
+		action.Shortcut = keys;
 	}
 
 	private static void KeybindTreeOnCellEditStarting(object sender, CellEditEventArgs e)
 	{
-		if (e.Column.AspectName != "Shortcut")
+		if (e.RowObject is not KeybindAction { Id: not null })
 			e.Cancel = true;
 	}
 
-	private static void CollectIdentifiers(object control, Dictionary<string, string> actions, string path = "")
+	private static List<KeybindAction> GetRows(ToolStripItemCollection items, string? parentId = null)
 	{
-		switch (control)
+		var rows = new List<KeybindAction>();
+		foreach (var item in items.OfType<ToolStripMenuItem>())
 		{
-			case ToolStrip strip:
-			{
-				foreach (var item in strip.Items)
-					CollectIdentifiers(item, actions, path);
-				break;
-			}
-			case ToolStripMenuItem dropDownItem:
-			{
-				if (path.Length > 0)
-					path += ".";
-				path += dropDownItem.Name;
-				foreach (var item in dropDownItem.DropDownItems)
-					CollectIdentifiers(item, actions, path);
+			var id = KeybindManager.GetItemId(item, parentId);
+			var name = GetDisplayName(item, id);
+			if (string.IsNullOrWhiteSpace(name))
+				continue;
 
-				if (dropDownItem.Name.Length > 0)
-					actions[dropDownItem.Name] = path;
-
-				break;
-			}
+			var children = GetRows(item.DropDownItems, id);
+			var isAction = parentId != null && !item.HasDropDownItems && !string.IsNullOrEmpty(item.Name);
+			rows.Add(new KeybindAction(name, isAction ? id : null, children) { Shortcut = item.ShortcutKeys });
 		}
+
+		return rows;
 	}
 
-	private object ActionNameFormatter(object rowobject)
+	private static string GetDisplayName(ToolStripMenuItem item, string id)
 	{
-		var name = rowobject switch
+		var text = item.Text;
+		if (string.IsNullOrWhiteSpace(text) && !string.IsNullOrEmpty(item.Name))
 		{
-			ToolStripMenuItem control => control.Name,
-			KeybindAction tsmi => tsmi.Name,
-			_ => null
-		};
+			// Some regular commands load their localized text only when opened.
+			var resourceKey = id + ".Text";
+			text = PdnInternal.PdnResourcesGetString(resourceKey);
+			if (text == resourceKey)
+				return "";
+		}
 
-		if (name == null)
-			return "";
-
-		if (!_itemIdentifiers.TryGetValue(name, out var translated))
-			return name;
-		return PdnInternal.PdnResourcesGetString(translated + ".Text").Replace("&", "");
-	}
-
-	private static object ShortcutFormatter(object rowobject)
-	{
-		if (rowobject is not KeybindAction tsmi)
-			return "";
-
-		return KeybindManager.StringifyKeys(tsmi.Shortcut);
-	}
-
-	private static IEnumerable ChildrenGetter(object model)
-	{
-		return model switch
-		{
-			ToolStrip strip => strip.Items
-				.Cast<object>()
-				.Where(o => o is ToolStripMenuItem)
-				.Cast<ToolStripMenuItem>()
-				.Where(item => item.Name.Length > 0)
-				.Select(item => new KeybindAction(item.Name, item.ShortcutKeys, item)),
-			ToolStripMenuItem dropDownItem => dropDownItem.DropDownItems.Cast<object>()
-				.Where(o => o is ToolStripMenuItem)
-				.Cast<ToolStripMenuItem>()
-				.Where(item => item.Name.Length > 0)
-				.Select(item => new KeybindAction(item.Name, item.ShortcutKeys, item)),
-			_ => throw new InvalidOperationException()
-		};
-	}
-
-	private static bool CanExpandGetter(object model)
-	{
-		return model switch
-		{
-			ToolStrip strip => strip.Items.Count > 0,
-			ToolStripMenuItem dropDownItem => dropDownItem.DropDownItems.Count > 0,
-			_ => false
-		};
+		// Strip mnemonic markers while preserving an escaped literal ampersand.
+		return Regex.Replace(text ?? "", "&(.)", "$1");
 	}
 
 	protected override EffectConfigToken OnCreateInitialToken()

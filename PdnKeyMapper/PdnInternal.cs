@@ -25,6 +25,9 @@ public class PdnInternal
 
 	private static readonly Lazy<Type> _pdnMenuItemType = new(() => PdnAssembly.GetType("PaintDotNet.Menus.PdnMenuItem"));
 	private static readonly Lazy<PropertyInfo> _pdnMenuItemShortcutKeys = new(() => PdnMenuItemType.GetProperty("ShortcutKeys", BindingFlags.Public | BindingFlags.Instance));
+	private static readonly Lazy<Type> _effectMenuType = new(() => PdnAssembly.GetType("PaintDotNet.Menus.EffectMenuBase", throwOnError: true)!);
+	private static readonly Lazy<FieldInfo> _effectMenuPopulated = new(() => _effectMenuType.Value.GetField("menuPopulated", BindingFlags.Instance | BindingFlags.NonPublic)!);
+	private static readonly Lazy<MethodInfo> _populateEffectMenu = new(() => _effectMenuType.Value.GetMethod("PopulateMenu", BindingFlags.Instance | BindingFlags.NonPublic)!);
 
 	private static readonly Lazy<ToolStrip> _pdnMainMenu = new(() => PdnToolBarType.GetPrivateField<ToolStrip>(PdnInternal.ToolBar, "mainMenu"));
 
@@ -45,6 +48,15 @@ public class PdnInternal
 
 	public static Type PdnMenuItemType => _pdnMenuItemType.Value;
 	public static void PdnMenuItemShortcutKeysSet(ToolStripMenuItem source, Keys value) => _pdnMenuItemShortcutKeys.Value.SetValue(source, value);
+
+	internal static bool IsEffectMenu(ToolStripMenuItem item) => _effectMenuType.Value.IsInstanceOfType(item);
+
+	internal static void EnsureEffectMenuPopulated(ToolStripMenuItem item)
+	{
+		// Populate without opening the drop-down or resetting its repeat-effect item.
+		if (_effectMenuPopulated.Value.GetValue(item) is false)
+			_populateEffectMenu.Value.Invoke(item, null);
+	}
 
 	public static Type PdnToolBarType => _pdnToolBarType.Value;
 	public static Control ToolBar => _pdnToolBar.Value;
