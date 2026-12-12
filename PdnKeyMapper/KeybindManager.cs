@@ -10,6 +10,7 @@ public static class KeybindManager
 {
 	private static int _hookStarted;
 	private static Dictionary<string, string> _shortcuts = new();
+	internal static ToolKeybinds Tools { get; } = new();
 
 	public static void HookForm()
 	{
@@ -22,8 +23,7 @@ public static class KeybindManager
 		{
 			await TaskWaiter.WaitUntil(() => mainFormField.GetValue(PdnInternal.Program) != null, 500);
 
-			var activeDocumentWorkspace = PdnInternal.AppWorkspaceType.GetProperty("ActiveDocumentWorkspace", BindingFlags.Instance | BindingFlags.Public);
-			await TaskWaiter.WaitUntil(() => activeDocumentWorkspace.GetValue(PdnInternal.AppWorkspace) != null, 500);
+			await TaskWaiter.WaitUntil(() => PdnInternal.ActiveDocumentWorkspace != null, 500);
 
 			PdnInternal.MainForm.Invoke(Initialize);
 		}).Start();
@@ -47,6 +47,9 @@ public static class KeybindManager
 	private static void Initialize()
 	{
 		_shortcuts = ReadConfig();
+		Tools.UpdateBindings(_shortcuts);
+		Application.AddMessageFilter(Tools);
+
 		foreach (var menu in PdnInternal.MainMenu.Items.OfType<ToolStripMenuItem>())
 		{
 			if (PdnInternal.IsEffectMenu(menu))
@@ -91,6 +94,12 @@ public static class KeybindManager
 		config[id] = StringifyKeys(keys);
 		WriteConfig(config);
 		_shortcuts = config;
+
+		if (ToolKeybinds.IsToolId(id))
+		{
+			Tools.UpdateBindings(config);
+			return;
+		}
 
 		// The item displayed in the dialog may have been replaced since the dialog opened.
 		foreach (var menu in PdnInternal.MainMenu.Items.OfType<ToolStripMenuItem>())

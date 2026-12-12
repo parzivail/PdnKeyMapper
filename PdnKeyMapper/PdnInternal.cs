@@ -31,8 +31,15 @@ public class PdnInternal
 
 	private static readonly Lazy<ToolStrip> _pdnMainMenu = new(() => PdnToolBarType.GetPrivateField<ToolStrip>(PdnInternal.ToolBar, "mainMenu"));
 
-	private static readonly Lazy<Control> _activeDocumentWorkspaceInstance =
-		new(() => (Control)AppWorkspaceType.GetProperty("ActiveDocumentWorkspace", BindingFlags.Instance | BindingFlags.Public).GetValue(AppWorkspace));
+	private static readonly Lazy<PropertyInfo> _activeDocument = new(() => AppWorkspaceType.GetProperty("ActiveDocumentWorkspace")!);
+	private static readonly Lazy<PropertyInfo> _activeTool = new(() => _activeDocument.Value.PropertyType.GetProperty("Tool")!);
+	private static readonly Lazy<MethodInfo> _setTool = new(() => _activeDocument.Value.PropertyType.GetMethod("SetTool", [typeof(Type)])!);
+	private static readonly Lazy<MethodInfo> _toolCapturesKeys = new(() => _activeTool.Value.PropertyType.GetMethod("IsCapturingKeys")!);
+	private static readonly Lazy<PropertyInfo> _toolPointerPressed = new(() => _activeTool.Value.PropertyType.GetProperty("IsPointerPressed")!);
+	private static readonly Lazy<Type> _floatingToolForm = new(() => PdnAssembly.GetType("PaintDotNet.Dialogs.FloatingToolForm", throwOnError: true)!);
+	private static readonly Lazy<PropertyInfo> _menuActive = new(() => typeof(PaintDotNet.PdnBaseForm).Assembly
+		.GetType("PaintDotNet.Controls.MenuStripEx", throwOnError: true)!
+		.GetProperty("IsAnyMenuOrDropDownActive", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!);
 
 	public static Assembly PdnAssembly => _pdnAssembly.Value;
 	public static Assembly PdnResourcesAssembly => _pdnResourcesAssembly.Value;
@@ -66,5 +73,32 @@ public class PdnInternal
 	public static Type AppWorkspaceType => _appWorkspaceType.Value;
 	public static Control AppWorkspace => _appWorkspaceInstance.Value;
 
-	public static Control ActiveDocumentWorkspace => _activeDocumentWorkspaceInstance.Value;
+	public static Control? ActiveDocumentWorkspace => (Control?)_activeDocument.Value.GetValue(AppWorkspace);
+
+	internal static bool IsMenuActive => (bool)_menuActive.Value.GetValue(null)!;
+	internal static bool IsFloatingToolForm(Form form) => _floatingToolForm.Value.IsInstanceOfType(form);
+	internal static object? GetActiveTool(Control document) => _activeTool.Value.GetValue(document);
+	internal static bool ToolCapturesKeys(object tool) => (bool)_toolCapturesKeys.Value.Invoke(tool, null)!;
+	internal static bool IsToolPointerPressed(object tool) => (bool)_toolPointerPressed.Value.GetValue(tool)!;
+
+	internal static void SelectTool(Control document, Type toolType)
+	{
+		document.Focus();
+		_setTool.Value.Invoke(document, [toolType]);
+	}
+
+	internal static ToolBinding[] GetTools()
+	{
+		var infosProperty = _activeDocument.Value.PropertyType.GetProperty("ToolInfos", BindingFlags.Static | BindingFlags.Public)!;
+		var infoType = infosProperty.PropertyType.GetElementType()!;
+		var displayName = infoType.GetProperty("DisplayName")!;
+		var toolType = infoType.GetProperty("ToolType")!;
+		var hotKey = infoType.GetProperty("HotKey")!;
+		var skipIfActive = infoType.GetProperty("SkipIfActiveOnHotKey")!;
+
+		return ((Array)infosProperty.GetValue(null)!).Cast<object>()
+			.Select(info => new ToolBinding((Type)toolType.GetValue(info)!, (string)displayName.GetValue(info)!,
+				(Keys)char.ToUpperInvariant((char)hotKey.GetValue(info)!), (bool)skipIfActive.GetValue(info)!))
+			.ToArray();
+	}
 }

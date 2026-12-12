@@ -20,6 +20,8 @@ public class KeybindDialogue : EffectConfigForm2
 		SuspendLayout();
 
 		Size = new Size(700, 500);
+		Icon = PdnInternal.MainForm.Icon;
+		ShowIcon = true;
 
 		_keybindTree = new TreeListView()
 		{
@@ -48,7 +50,9 @@ public class KeybindDialogue : EffectConfigForm2
 		foreach (var menu in PdnInternal.MainMenu.Items.OfType<ToolStripMenuItem>().Where(PdnInternal.IsEffectMenu))
 			PdnInternal.EnsureEffectMenuPopulated(menu);
 
-		_keybindTree.SetObjects(GetRows(PdnInternal.MainMenu.Items));
+		var rows = GetRows(PdnInternal.MainMenu.Items);
+		rows.Add(KeybindManager.Tools.GetToolsRow());
+		_keybindTree.SetObjects(rows);
 		_keybindTree.ExpandAll();
 		
 		ResumeLayout(true);
@@ -63,7 +67,7 @@ public class KeybindDialogue : EffectConfigForm2
 		if (value is string text && !string.IsNullOrWhiteSpace(text) && !KeybindManager.TryParseKeys(text, out keys))
 			return;
 
-		if (keys != Keys.None && !ToolStripManager.IsValidShortcut(keys))
+		if (ToolKeybinds.IsToolId(id) ? !ToolKeybinds.IsValidShortcut(keys) : keys != Keys.None && !ToolStripManager.IsValidShortcut(keys))
 			return;
 
 		KeybindManager.SaveShortcut(id, keys);
